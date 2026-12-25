@@ -1,4 +1,4 @@
-from pytorch_lightning.loggers import WandbLogger, CSVLogger, Logger
+from lightning.pytorch.loggers import WandbLogger, CSVLogger, Logger
 import wandb
 
 

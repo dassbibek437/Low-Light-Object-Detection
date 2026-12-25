@@ -12,5 +12,5 @@ def setup_environment(seed: int | None):
     load_dotenv()
     os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "max_split_size_mb:512"
     os.environ["HYDRA_FULL_ERROR"] = "1"
-    if seed:
-        L.seed_everything(seed)
+    if seed is not None:
+        L.seed_everything(seed, workers=True)

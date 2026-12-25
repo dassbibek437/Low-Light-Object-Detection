@@ -1,6 +1,6 @@
 from lightning import Callback
 from albumentations.core.transforms_interface import ImageOnlyTransform
-import pytorch_lightning as pl
+import lightning.pytorch as pl
 
 
 class LogTransformationCallback(Callback):
@@ -22,7 +22,10 @@ class LogTransformationCallback(Callback):
 
     def get_loggable_format(self, transforms: list[ImageOnlyTransform]) -> list[dict]:
         transforms_info = []
-        for transform in transforms:
+        transform_list = (
+            transforms.transforms if hasattr(transforms, "transforms") else transforms
+        )
+        for transform in transform_list:
             transforms_info.append(
                 {
                     "transform_name": transform.__class__.__name__,
