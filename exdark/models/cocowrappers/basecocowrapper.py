@@ -21,5 +21,5 @@ class BaseCOCOWrapper(BaseExDarkModule, ABC):
         filtered = filter_detections(detections, self._get_categories_map())
         for detection_dict in filtered:
             for key in detection_dict:
-                detection_dict[key].to(self.device)
+                detection_dict[key] = detection_dict[key].to(self.device)
         return filtered

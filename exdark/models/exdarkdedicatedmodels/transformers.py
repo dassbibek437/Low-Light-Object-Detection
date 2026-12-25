@@ -1,6 +1,5 @@
 from typing import Optional
 
-import lightning as L
 import torch
 from lightning.pytorch.utilities.types import STEP_OUTPUT
 from torch import Tensor
@@ -22,6 +21,7 @@ class DetectionTransformer(BaseExDarkModule):
         lr_backbone: float = 0.0005,
         freeze_backbone: bool = False,
         use_extended_logging: bool = False,
+        post_processing_confidence_thr: float = 0.0,
     ):
         super(DetectionTransformer, self).__init__()
         self.model = AutoModelForObjectDetection.from_pretrained(
@@ -32,6 +32,7 @@ class DetectionTransformer(BaseExDarkModule):
         self.image_processor = AutoImageProcessor.from_pretrained(
             transformers_checkpoint, do_rescale=False
         )
+        self.post_processing_confidence_thr = post_processing_confidence_thr
         self.save_hyperparameters(logger=use_extended_logging)
         self.metric = MeanAveragePrecision()
 
@@ -78,9 +79,10 @@ class DetectionTransformer(BaseExDarkModule):
     def forward(
         self, images: list[Tensor], targets: Optional[list[dict[str, Tensor]]] = None
     ):
-        input_encoding = self.image_processor(
-            images=images, annotations=self.pascal_to_coco(targets), return_tensors="pt"
-        )
+        processor_kwargs = {"images": images, "return_tensors": "pt"}
+        if targets is not None:
+            processor_kwargs["annotations"] = self.pascal_to_coco(targets)
+        input_encoding = self.image_processor(**processor_kwargs)
         for key in input_encoding:
             if key == "labels":
                 input_encoding[key] = [
@@ -113,8 +115,18 @@ class DetectionTransformer(BaseExDarkModule):
         preds = self.image_processor.post_process_object_detection(
             outputs,
             target_sizes=torch.tensor([img.shape[1:] for img in images]),
+            threshold=self.post_processing_confidence_thr,
         )
         self.metric.update(preds, targets)
+
+    def predict_step(self, batch, batch_idx, dataloader_idx=0):
+        images = batch[0]
+        outputs = self.forward(images)
+        return self.image_processor.post_process_object_detection(
+            outputs,
+            target_sizes=torch.tensor([img.shape[1:] for img in images]),
+            threshold=self.post_processing_confidence_thr,
+        )
 
     def test_step(self, batch, batch_idx) -> STEP_OUTPUT:
         images, targets = batch
@@ -122,6 +134,7 @@ class DetectionTransformer(BaseExDarkModule):
         preds = self.image_processor.post_process_object_detection(
             outputs,
             target_sizes=torch.tensor([img.shape[1:] for img in images]),
+            threshold=self.post_processing_confidence_thr,
         )
         self.metric.update(preds, targets)
 

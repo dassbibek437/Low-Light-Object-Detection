@@ -8,7 +8,6 @@ from transformers import (
 )
 
 from exdark.models.cocowrappers.basecocowrapper import BaseCOCOWrapper
-from exdark.models.cocowrappers.detection_filter import filter_detections
 
 
 class COCOWrapperTransformers(BaseCOCOWrapper):
@@ -21,7 +20,7 @@ class COCOWrapperTransformers(BaseCOCOWrapper):
     def __init__(
         self,
         transformers_detector_tag: str = "SenseTime/deformable-detr",
-        post_processing_confidence_thr: float = 0.5,
+        post_processing_confidence_thr: float = 0.0,
         *args,
         **kwargs,
     ):
@@ -49,10 +48,16 @@ class COCOWrapperTransformers(BaseCOCOWrapper):
             "person",
             "dining table",
         ]
-        coco_categories = list(self.model.config.id2label.values())
-        return {
-            coco_categories.index(category_name): idx + 1
+        exdark_label_by_coco_name = {
+            category_name: idx + 1
             for idx, category_name in enumerate(exdark_categories)
+        }
+        # Use the model's actual label IDs.  List positions are not guaranteed
+        # to equal Hugging Face label IDs (and may omit background/N/A entries).
+        return {
+            int(coco_label): exdark_label_by_coco_name[category_name]
+            for coco_label, category_name in self.model.config.id2label.items()
+            if category_name in exdark_label_by_coco_name
         }
 
     def forward(

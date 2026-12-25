@@ -3,9 +3,7 @@ from typing import Optional
 from torch import nn, Tensor
 
 from exdark.data.preprocess.labels_storage import coco2coco_like_exdark
-from exdark.models.baseexdarkmodel import BaseExDarkModule
 from exdark.models.cocowrappers.basecocowrapper import BaseCOCOWrapper
-from exdark.models.cocowrappers.detection_filter import filter_detections
 
 
 class COCOWrapperTorchvision(BaseCOCOWrapper):
