@@ -1,7 +1,7 @@
 method: grid
 project: exdark
 metric:
-  name: val_mAP
+  name: test_mAP
   goal: maximize
 
 program: exdark/modeling/eval.py
