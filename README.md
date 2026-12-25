@@ -1,141 +1,192 @@
-# Low-light object detection
-![img_1.png](readme_imgs/img_1.png)
+# Low-Light Object Detection
 
+![Example low-light detections](readme_imgs/img_1.png)
 
+## Abstract
 
-## Table of Contents
-1. [Overview](#overview)
-2. [User guide and contribution](#user-guide-and-contribution)
-  - [Project structure](#project-structure)
-  - [Installation](#installation)
-  - [Details about configuration](#details-about-configuration)
-  - [Running experiments](#running-experiments)
-    - [Single run](#single-run)
-    - [Batch run](#batch-run)
-  - [Inference](#inference)
-  - [Contribution](#contribution)
+This repository benchmarks object detectors on the ExDark low-light dataset and explores low-light image enhancement as a preprocessing or data-generation step. It includes Torchvision and Hugging Face detectors, COCO-to-ExDark category adapters, gamma/noise transforms, and references to GLARE and HVI-CIDNet inference submodules.
 
-## Overview
+The repository audit found that the main code does **not** currently implement one verified end-to-end enhancement→detection pipeline. GLARE and HVI-CIDNet are declared as submodules but are not imported by the main training/evaluation code, and their enhanced data directories are absent. Runtime experiments were not possible in the audit environment because images, checkpoints, and ML dependencies are unavailable.
 
-Benchmark comparing
-object detection methods under low-light conditions across various object detection
-deep learning architectures, focusing on application of low-light image enhancement
-techniques and fine-tuning.
+## Research objectives
 
+- Compare detector architectures under low-light conditions.
+- Evaluate whether enhancement or detector fine-tuning improves detection.
+- Make preprocessing, evaluation, and experiment configuration reproducible.
+- Support per-class error analysis, robustness studies, and computational profiling.
+- Preserve dataset, model, and third-party attribution.
 
-This project implements object detection models trained on the [ExDark dataset](https://github.com/cs-chan/Exclusively-Dark-Image-Dataset) for detecting objects in low-light environments. It compares them models inferred or trained on LLIE (Low-light images enhancements) improved images.
+## Status at a glance
 
-### Methods
-Baseline
-- adapter for detection model trained on MS COCO: mapping MS COCO to ExDark categories
-<br /><br />
+| Area | Status |
+|---|---|
+| Repository and source inspection | Complete |
+| Architecture/model/dataset documentation | Added in `docs/` |
+| Static syntax, YAML/TOML, Ruff, and diff checks | Passed locally |
+| Unit tests | **NOT RUN**: the full ML dependency stack is not installed |
+| Detector training/inference | **NOT EVALUATED** |
+| GLARE/HVI enhancement experiments | **NOT EVALUATED** |
+| New mAP, enhancement-quality, FPS, parameter, or FLOP results | **NONE GENERATED** |
+| Historical CSV/README results | Reported artifacts; not independently reproduced |
 
-Low-light image enhancement (LLIE) methods applied as preprocessing for baseline model:
-- gamma correction
-- HVI-CIDNet - Sota of LOLv2
-<br /><br />
+See [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) for the prioritized issue register and [docs/METRICS_AND_RESULTS.md](docs/METRICS_AND_RESULTS.md) for the evidence boundary.
 
-Fine-tuning various object detectors on ExDark (with and without LLIE):
-  - Faster R-CNN 
-  - RetinaNet
-  - FCOS
-  - Deformable DETR
+## Architecture
 
-### Results and insights
-| Method | Faster R-CNN |  | FCOS |  | RetinaNet |  | Def. DETR |  |
-|--------|--------------|--------------|--------|--------|------------|------------|------------|------------|
-|  | mAP | mAP@50 | mAP | mAP@50 | mAP | mAP@50 | mAP | mAP@50 |
-| Raw - baseline | 32.4 | 62.0 | 26.4 | 52.0 | 28.0 | 55.1 | 20.1 | 36.9 |
-| Raw - fine-tuned | 43.0 | 72.0 | 40.9 | 67.9 | 36.4 | 62.3 | 30.7 | 49.5 |
-| Gamma - baseline | 29.6 | 56.8 | 25.2 | 50.1 | 27.5 | 53.9 | 18.4 | 33.8 |
-| Gamma - fine-tuned | 45.6 | 74.5 | 36.7 | 60.3 | 24.0 | 41.2 | n/a | n/a |
-| HVI-CID - baseline | 29.9 | 58.64 | 25.3 | 49.4 | 26.6 | 52.3 | 17.9 | 33.8 |
-| HVI-CID - fine-tuned | 43.5 | 72.5 | 35.6 | 59.3 | 8.1 | 14.9 | n/a | n/a |
-1. **Lack of robustness of detection models** against low-light conditions
-2. The **adaptation of feature extractor** of detection models is key for object detection under low-light conditions
-3. **Fine-tuning >> LLIE** - The superiority of fine-tuning of detection model over low-light image enhancement techniques
-
-## User guide and contribution
-### Project structure
-- `configs/`: Configuration files for models, datasets, and experiments
-- `data/`: Source images and annotation files
-- `exdark/`: Main package containing:
-  - `data/`: Data preprocessing and handling modules
-  - `modeling/`: Training and evaluation scripts
-  - `models/`: Object detection model architectures
-- `tests/`: Unit tests
-- `external/`: External code and Git submodules
-
-### Installation
-Python 3.10 or higher is required.
-1. Install dependencies using [PDM](https://pdm-project.org/en/latest/) `pdm install` or `pip install .`
-2. Set up data via `make data-setup`
-3. If you want to use W&B logger, create `.env` file similar to `.env_example`
-and insert your token; then run `set -a && source .env && set +a` (add flag `logger=csv` to use offline csv logger instead of W&B)
-
-### Details about configuration
-Configuration is powered by [Hydra](https://hydra.cc/docs/intro/). For more details, check the sections on [running experiments](#running-experiments) and [inference](#inference). For more information, visit the [Hydra documentation](https://hydra.cc/docs/intro/).
-The [`configs`](configs ) directory contains various configuration files that define the settings for models, datasets, experiments, and other components. Here is the structure of the [`configs`](configs ) directory:
-```shell
-configs
-├── /datamodule
-├── /experiment
-├── /logger
-├── /model
-├── /trainer
-├── train.yaml
-├── eval.yaml
-├── inference.yaml
-└── visualizedata.yaml
+```text
+ExDark images + annotations
+        |
+        v
+Makefile preprocessing and source train/val/test split
+        |
+        v
+Raw / gamma / noise / precomputed GLARE / precomputed HVI data module
+        |
+        v
+640x640 RGB float images in [0, 1] + xyxy targets
+        |
+        v
+Faster R-CNN / RetinaNet / FCOS / DETR / Deformable DETR
+        |
+        v
+Lightning training, evaluation, or inference
+        |
+        v
+TorchMetrics mAP or bounding-box predictions
 ```
 
-- **datamodule/**: Contains configurations for data modules, specifying paths to datasets, batch sizes, and other data-related settings.
-  - [`configs/datamodule/datamodule.yaml`](configs/datamodule/datamodule.yaml ): General data module configuration.
-  - [`configs/datamodule/gaussnoise.yaml`](configs/datamodule/gaussnoise.yaml ): Configuration for data module with Gaussian noise augmentation.
-  - [`configs/datamodule/gamma.yaml`](configs/datamodule/gamma.yaml ): Configuration for data module with gamma correction.
-  - [`configs/datamodule/hvicid.yaml`](configs/datamodule/hvicid.yaml ): Configuration for HVICID dataset.
+The actual enhancement integration is limited to data transforms and precomputed directories. `exdark/modeling/inference.py` runs a detector on input images and has no enhancement option. See [docs/PROJECT_ARCHITECTURE.md](docs/PROJECT_ARCHITECTURE.md) for module dependencies and execution paths.
 
-- **model/**: Contains configurations for different models.
-  - [`configs/model/def_detr.yaml`](configs/model/def_detr.yaml ): Configuration for Deformable DETR model.
-  - [`configs/model/def_detr_2.yaml`](configs/model/def_detr_2.yaml ): Configuration for a variant of Deformable DETR model.
-  - [`configs/model/detr.yaml`](configs/model/detr.yaml ): Configuration for DETR model.
-  - [`configs/model/fasterrcnn.yaml`](configs/model/fasterrcnn.yaml ): Configuration for Faster R-CNN model.
-  - [`configs/model/fcos.yaml`](configs/model/fcos.yaml ): Configuration for FCOS model.
-  - [`configs/model/retinanet.yaml`](configs/model/retinanet.yaml ): Configuration for RetinaNet model.
-  - [`configs/model/wrapperdefdetr.yaml`](configs/model/wrapperdefdetr.yaml ): Wrapper configuration for Deformable DETR model.
-  - [`configs/model/wrapperfasterrcnn.yaml`](configs/model/wrapperfasterrcnn.yaml ): Wrapper configuration for Faster R-CNN model.
-  - [`configs/model/wrapperfcos.yaml`](configs/model/wrapperfcos.yaml ): Wrapper configuration for FCOS model.
-  - [`configs/model/wrapperretinanet.yaml`](configs/model/wrapperretinanet.yaml ): Wrapper configuration for RetinaNet model.
+## Models and methods
 
-- [**experiment/**](configs/experiment): Contains configurations for different experiments, specifying which model and settings to use.
-- [**logger/**](configs/logger): Contains configurations for logging - Weights & Biases / CSVlogger.
-- [**trainer/**](configs/trainer): Contains configurations for the training process.
-- [**eval.yaml**](configs/eval.yaml): Configuration for evaluation.
-- [**inference.yaml**](configs/inference.yaml): Configuration for inference.
-- [**train.yaml**](configs/train.yaml): Configuration for training.
-- [**visualizedata.yaml**](configs/visualizedata.yaml): Configuration for visualizing data samples.
+| Family | Implementations |
+|---|---|
+| Two-stage detector | Faster R-CNN ResNet50 FPN v2 |
+| One-stage detectors | RetinaNet ResNet50 FPN v2; FCOS ResNet50 FPN |
+| Transformer detectors | DETR ResNet50; Deformable DETR and a two-stage box-refinement variant |
+| Baseline adapters | COCO-pretrained Torchvision/Hugging Face detectors with category filtering/remapping |
+| Enhancement references | GLARE and HVI-CIDNet submodules; gamma and Gaussian-noise transforms |
 
-### Running experiments
-#### Single run
-Run `python exdark/modeling/train.py <experiment=fcos_exp>` - choose any configuration file or directly as CLI
-argument override some properties like `model=retinanet model.lr_head=0.02`. You can override any parameter specified
-in `/configs`.
+Parameter counts, model sizes, MACs/FLOPs, and implementation-fidelity measurements are **NOT MEASURED** in this checkout. See [docs/MODEL_ANALYSIS.md](docs/MODEL_ANALYSIS.md).
 
-#### Batch run
-`/scripts/shell` directory contains bash scripts with conducted experiments - just run `bash scripts/<name_of_script.sh>
+## Dataset
 
-or you can use [Weights & Biases sweep](https://docs.wandb.ai/guides/sweeps/) - appropriate configuration files for
-sweeps are in `/scripts/sweeps` - run
-```shell
-wandb sweep <path_to_config>
-wandb agent <sweep_id>
+The tracked ExDark metadata contains:
+
+- 7,363 images listed and 7,363 matching annotation files.
+- 23,710 object annotation rows across 12 foreground classes.
+- Source splits: 3,000 train, 1,800 validation, and 2,563 test images.
+- Annotation-box counts by split: 10,381 train, 6,212 validation, and 7,117 test.
+
+The source images and generated split directories are not included. Image dimensions, blur/noise/illumination measurements, duplicate-frame analysis, and annotation correctness therefore remain **NOT EVALUATED**. The class and box distributions are imbalanced, especially for `people` and `bus`; future reports should include per-class AP. See [docs/DATASET_ANALYSIS.md](docs/DATASET_ANALYSIS.md) for licensing and quality limitations.
+
+## Installation
+
+Python `>=3.10` is required. The project uses PDM and includes `pdm.lock`.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pdm install
+# Alternative: python -m pip install .
 ```
 
-### Inference
-To run inference execute `python exdark/modeling/inference.py model=<config_name> ckpt_path=<path>` - for more options 
-refer to `configs/inference.yaml`
+For an offline CSV logger, use `logger=csv`; otherwise the default W&B logger expects `WANDB_TOKEN` in `.env` (see `.env_example`). Do not commit credentials.
 
-### Contribution
-`make tests` - run tests
+### Data and submodules — approval required
 
-`make lint` and `make format` - invoke linting and code formating 
+```bash
+git submodule update --init --recursive
+make data-setup
+```
+
+These commands download large external data and model-related assets. They were **not run** during the audit. Review `Makefile`, available storage, dataset terms, and checkpoint provenance before executing them. The source annotation ZIP and class list are tracked and must be preserved. **Do not push or redistribute those artifacts without the permission required by the current ExDark terms; see [docs/DATASET_ANALYSIS.md](docs/DATASET_ANALYSIS.md).**
+
+## Configuration
+
+Important configured values are listed below; exact per-model optimizer/scheduler settings are in `configs/model/` and [docs/EXPERIMENTAL_METHODOLOGY.md](docs/EXPERIMENTAL_METHODOLOGY.md).
+
+| Parameter | Value / location |
+|---|---|
+| Image dimensions | 640×640; `resize_img_size: 640` in data-module YAML |
+| Batch size | 16 by default; 8 in `exp1.yaml`; 4 in subset scripts |
+| Inference batch size | 1 |
+| Seed | 12345 for train/eval/visualization; inference default `null` |
+| Device | `gpu` for train/eval; `cpu` for inference; override for CPU-only machines |
+| Epochs | 80 maximum / 30 minimum; `exp1.yaml` overrides maximum to 81 |
+| Confidence threshold | 0.5 for inference visualization; transformer mAP postprocessing defaults to 0.0 |
+| Normalization | RGB float `[0, 1]` |
+| Evaluation gamma | `eval_gamma: 0.5` in `configs/datamodule/gamma.yaml` |
+| Train/validation/test | 3,000 / 1,800 / 2,563 images from ExDark source metadata |
+| Precision | No explicit mixed-precision setting in the main trainer |
+| IoU/NMS | Delegated to Torchvision/Hugging Face/TorchMetrics; no local explicit setting |
+
+## Running experiments
+
+The shell directory is named **`scritps`** in this repository.
+
+```bash
+# Training requires prepared data, weights, and a suitable device.
+python exdark/modeling/train.py experiment=fcos_exp device=cpu logger=csv
+
+# Evaluation requires a test split and a checkpoint/weights.
+python exdark/modeling/eval.py model=wrapperfasterrcnn datamodule=datamodule device=cpu logger=csv ckpt_path=/path/to/checkpoint.ckpt
+
+# Inference requires an input directory and a model/checkpoint.
+python exdark/modeling/inference.py model=fasterrcnn input=/path/to/images device=cpu visualize=false threshold=0.5 ckpt_path=/path/to/checkpoint.ckpt
+
+# Tests and static quality checks.
+pytest tests
+make lint
+```
+
+Batch scripts are under `scritps/shell/`; W&B sweep definitions are under `scritps/sweeps/`. The `train_llie.sh` wrapper-training path is known to be incomplete and should not be presented as a verified fine-tuning workflow.
+
+## Metrics and results
+
+The current evaluator uses TorchMetrics `MeanAveragePrecision` and logs mAP, mAP50, and mAP75 where implemented. Precision, recall, F1, confusion matrices, PR curves, confidence calibration, and consistent per-class AP export are still missing. Enhancement PSNR/SSIM/LPIPS and computational profiling are **NOT EVALUATED**.
+
+Historical values are stored in:
+
+- `external/scores_visualization/data/tiny-data.csv`
+- `external/scores_visualization/data/val_map_across_models.csv`
+
+They lack raw predictions and complete run manifests. The original README result table and images are retained as reported artifacts, not independently verified findings. New experimental outputs belong under `results/` with a manifest; see [results/README.md](results/README.md).
+
+## Limitations and future work
+
+- No verified unified GLARE/HVI enhancement runner.
+- No source images, enhanced datasets, or local checkpoints in the checkout.
+- No completed runtime tests or numerical experiments in the audit environment.
+- Square resizing changes aspect ratio; consider a controlled letterboxing study.
+- Evaluation noise remains stochastic unless offline seeded degradations are added.
+- Historical results need reproducible manifests and raw predictions.
+
+See [docs/FUTURE_WORK.md](docs/FUTURE_WORK.md) for proposed experiments and an honest research-readiness assessment.
+
+## Maintainer and attribution
+
+- Current maintainer: **Bibek Kumar Das** (`dassbibek437`).
+- Original development includes **Wojciech/Wojtek Zarzecki** and contributors; their authorship is preserved.
+- Main code license: MIT; see `LICENCE`.
+- ExDark, GLARE, HVI-CIDNet, pretrained weights, and libraries retain their own licenses and notices. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+No existing Git history was rewritten during this audit. The `origin` remote already points to `dassbibek437/Low-Light-Object-Detection`. No push or external data upload was performed; the ExDark redistribution hold must be resolved before pushing dataset artifacts.
+
+## References
+
+- [ExDark dataset](https://github.com/cs-chan/Exclusively-Dark-Image-Dataset) and [paper](https://arxiv.org/abs/1805.11227)
+- [GLARE official repository](https://github.com/LowLevelAI/GLARE) and [paper](https://arxiv.org/abs/2407.12431)
+- [HVI-CIDNet official repository](https://github.com/Fediory/HVI-CIDNet) and [paper](https://arxiv.org/abs/2402.05809)
+- [FCOS](https://github.com/tianzhi0549/FCOS), [Deformable DETR](https://github.com/fundamentalvision/Deformable-DETR), and [DETR](https://github.com/facebookresearch/detr)
+
+## Documentation
+
+- [Project architecture](docs/PROJECT_ARCHITECTURE.md)
+- [Model analysis](docs/MODEL_ANALYSIS.md)
+- [Dataset analysis](docs/DATASET_ANALYSIS.md)
+- [Experimental methodology](docs/EXPERIMENTAL_METHODOLOGY.md)
+- [Metrics and results](docs/METRICS_AND_RESULTS.md)
+- [Known issues](docs/KNOWN_ISSUES.md)
+- [Future work](docs/FUTURE_WORK.md)
+- [Reproducibility](docs/REPRODUCIBILITY.md)

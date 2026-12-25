@@ -1,9 +1,12 @@
 [project]
 name = "exdark"
 version = "0.1.0"
-description = "Default template for PDM package"
+description = "Low-light object detection benchmarks with image enhancement and reproducible evaluation"
 authors = [
     {name = "Wojciech Zarzecki", email = "wojtek.zarzecki2002@gmail.com"},
+]
+maintainers = [
+    {name = "Bibek Kumar Das", email = "dassbibek437@gmail.com"},
 ]
 dependencies = [
     "pandas>=2.2.2",
