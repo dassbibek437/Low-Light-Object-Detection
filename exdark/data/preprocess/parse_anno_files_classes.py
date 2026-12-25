@@ -17,13 +17,17 @@ def parse_exdark_anno_dir_flat(input_dir: str, output_dir: str, labels_map: dict
     anno_file_columns = ["class"] + [str(x) for x in range(11)]
     for anno_file in os.listdir(input_dir):
         anno_file_path = os.path.join(input_dir, anno_file)
-        anno_df = pd.read_csv(
-            anno_file_path,
-            skiprows=[0],
-            delimiter=" ",
-            header=None,
-            names=anno_file_columns,
-        )
+        try:
+            anno_df = pd.read_csv(
+                anno_file_path,
+                skiprows=[0],
+                delimiter=" ",
+                header=None,
+                names=anno_file_columns,
+            )
+        except pd.errors.EmptyDataError:
+            # A header-only ExDark annotation represents an image with no boxes.
+            anno_df = pd.DataFrame(columns=anno_file_columns)
         anno_df["class"] = anno_df["class"].map(
             lambda class_name: labels_map[class_name.lower()]
         )

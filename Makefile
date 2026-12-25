@@ -8,7 +8,7 @@ PREPROCESS_SCRIPTS := exdark/data/preprocess
 DOWNLOAD_URL := https://drive.usercontent.google.com/download?id=1BHmPgu8EsHoFDDkMGLVoXIlCth2dW6Yx&export=download&authuser=0&confirm=t&uuid=3232338f-26c7-4599-9f35-f5c93b8241e4&at=AO7h07dJS6_aNoNQUhl1VrZ_c3gt:1726826664489
 DOWNLOAD_HVICID_URL := https://drive.usercontent.google.com/download?id=1JIVDlosrrPBXDn8rh_Xdi-Dzmk_VhlgU&export=download&confirm=t&uuid=cfcc0052-1517-4367-8d7d-898926888ef0&at=AIrpjvNn2klM59SEoBvwi5zL361U%3A1736412257826
 
-.PHONY: data-setup data-download data-process data-split data-cleanup data-full-cleanup data-hvicid tests
+.PHONY: data-setup data-download data-process data-split data-temp-cleanup data-cleanup data-full-cleanup data-hvicid tests lint format
 
 # Main target that runs the full data preparation pipeline
 data-setup: data-download data-process data-split data-temp-cleanup data-hvicid
@@ -53,8 +53,12 @@ data-hvicid:
 data-temp-cleanup:
 	rm -rf $(FLAT_DIR) $(FLAT_ANNO_DIR) $(FLAT_ANNO_COCO_DIR) $(DATASET_DIR)/imageclasslist.txt.coco
 
+data-cleanup: data-temp-cleanup
+
+# Remove generated data while preserving the tracked annotation archive and
+# class list in data/.  Do not use this target to delete source annotations.
 data-full-cleanup:
-	rm -rf $(DATA_DIR)
+	rm -rf $(DATASET_DIR) $(DATA_DIR)/ExDark $(DATA_DIR)/ExDark_Annno $(DATA_DIR)/ExDark.zip
 
 tests:
 	pytest tests

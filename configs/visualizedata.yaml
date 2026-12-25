@@ -6,3 +6,4 @@ defaults:
 
 
 num_samples_to_visualize: 5
+seed: 12345

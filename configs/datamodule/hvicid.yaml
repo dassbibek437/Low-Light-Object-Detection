@@ -6,3 +6,4 @@ test_set_path: "data/dataset/hvicid/test_lighten"
 resize_img_size: 640
 limit_to_n_samples: null
 use_augmentations: true
+seed: ${seed}

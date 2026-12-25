@@ -1,35 +1,26 @@
-"""
-Module contains ExDarkDataModule which provides interface for ExDark data with necessary tools like transformations
-and dataloaders based on ExDarkDataset.
-"""
+"""Lightning data module for ExDark images and annotations."""
 
 import albumentations as A
 import lightning as L
 from albumentations.pytorch import ToTensorV2
-from lightning.pytorch.utilities.types import TRAIN_DATALOADERS, EVAL_DATALOADERS
+from lightning.pytorch.utilities.types import EVAL_DATALOADERS, TRAIN_DATALOADERS
 from torch.utils.data import DataLoader
 
 from exdark.data.datasets import ExDarkDataset
 
 
+# Albumentations 1.3.1 adds Gaussian noise directly to the image array.  The
+# dataset supplies float images in [0, 1], so 8-bit variance values must be
+# converted to normalized units rather than passed unchanged.
+AUGMENTATION_NOISE_VAR_LIMIT = (10.0 / 255**2, 50.0 / 255**2)
+
+
 class PredictionError(Exception):
-    """
-    Exception raised for errors in the prediction setup.
-
-    Attributes:
-        message -- explanation of the error
-    """
-
-    def __init__(self, message="You have to call set_up_predict_data_first"):
-        self.message = message
-        super().__init__(self.message)
+    """Raised when prediction data has not been configured."""
 
 
 class ExDarkDataModule(L.LightningDataModule):
-    """
-    ExDarkDataModule provides interface for ExDark data with necessary tools like transformations and dataloaders based
-    on ExDarkDataset.
-    """
+    """Provide train, validation, test, and prediction data loaders."""
 
     def __init__(
         self,
@@ -40,9 +31,12 @@ class ExDarkDataModule(L.LightningDataModule):
         resize_img_size: int,
         limit_to_n_samples: int | None = None,
         use_augmentations: bool = True,
+        seed: int | None = None,
     ):
         super().__init__()
+        self.save_hyperparameters()
         self.batch_size = batch_size
+        self.resize_img_size = resize_img_size
         self.train_transforms = (
             self.get_train_transformations()
             if use_augmentations
@@ -56,6 +50,7 @@ class ExDarkDataModule(L.LightningDataModule):
             resize_img_size,
             self.train_transforms,
             limit_to_n_samples,
+            seed=seed,
         )
         self.val_dataset = ExDarkDataset(
             val_set_path, resize_img_size, resize_img_size, self.eval_transforms
@@ -63,6 +58,7 @@ class ExDarkDataModule(L.LightningDataModule):
         self.test_dataset = ExDarkDataset(
             test_set_path, resize_img_size, resize_img_size, self.eval_transforms
         )
+        self.predict_dataset = None
 
     @staticmethod
     def get_train_transformations() -> A.Compose:
@@ -71,7 +67,7 @@ class ExDarkDataModule(L.LightningDataModule):
                 A.HorizontalFlip(p=0.5),
                 A.RandomBrightnessContrast(p=0.5),
                 A.HueSaturationValue(p=0.1),
-                A.GaussNoise(var_limit=(10.0, 50.0), p=0.3),
+                A.GaussNoise(var_limit=AUGMENTATION_NOISE_VAR_LIMIT, p=0.3),
                 A.GaussianBlur(blur_limit=3, p=0.2),
                 A.RandomShadow(p=0.3),
                 ToTensorV2(),
@@ -87,16 +83,15 @@ class ExDarkDataModule(L.LightningDataModule):
         )
 
     def setup_predict_data(self, img_dir: str):
-        self.predict_datset = ExDarkDataset(
+        self.predict_dataset = ExDarkDataset(
             img_dir,
-            self.hparams.resize_img_size,
-            self.hparams.resize_img_size,
+            self.resize_img_size,
+            self.resize_img_size,
             transforms=self.predict_transforms,
         )
 
     @staticmethod
     def _collate_fn(batch):
-        """Define a collate function to handle batches."""
         return tuple(zip(*batch))
 
     def train_dataloader(self) -> TRAIN_DATALOADERS:
@@ -115,11 +110,10 @@ class ExDarkDataModule(L.LightningDataModule):
         )
 
     def predict_dataloader(self):
-        try:
-            return DataLoader(
-                self.predict_datset,
-                batch_size=self.batch_size,
-                collate_fn=self._collate_fn,
-            )
-        except AttributeError:
-            raise PredictionError()
+        if self.predict_dataset is None:
+            raise PredictionError("You have to call setup_predict_data")
+        return DataLoader(
+            self.predict_dataset,
+            batch_size=self.batch_size,
+            collate_fn=self._collate_fn,
+        )

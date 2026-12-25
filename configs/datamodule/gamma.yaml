@@ -6,3 +6,6 @@ test_set_path: "data/dataset/split/test"
 resize_img_size: 640
 limit_to_n_samples: null
 use_augmentations: true
+# Fixed evaluation gamma; training still samples gamma in [0.4, 0.6].
+eval_gamma: 0.5
+seed: ${seed}
