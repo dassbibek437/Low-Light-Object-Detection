@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 import torch
@@ -71,7 +71,17 @@ PREDEFINED_PREDICTIONS_1_MAP50 = [
 @pytest.fixture
 def mock_transformerswrapper(request):
     predictions, categories = request.param
-    wrapper = COCOWrapperTransformers()
+    with (
+        patch(
+            "exdark.models.cocowrappers.cocowrappertransformers.AutoModelForObjectDetection.from_pretrained"
+        ) as model_factory,
+        patch(
+            "exdark.models.cocowrappers.cocowrappertransformers.AutoImageProcessor.from_pretrained"
+        ) as processor_factory,
+    ):
+        model_factory.return_value = MagicMock()
+        processor_factory.return_value = MagicMock()
+        wrapper = COCOWrapperTransformers()
     wrapper._get_categories_map = lambda: categories
     wrapper.image_processor = MagicMock()
     wrapper.image_processor.post_process_object_detection.return_value = predictions
@@ -122,3 +132,20 @@ def test_transformers_50_map(
     mock_transformerswrapper.test_step((images, targets), 0)
     assert mock_transformerswrapper.metric.compute()["map_50"] == expected_map50
     assert mock_transformerswrapper.metric.compute()["map"] == expected_map
+
+
+def test_transformer_category_map_uses_actual_coco_label_ids():
+    wrapper = MagicMock()
+    wrapper.model.config.id2label = {
+        0: "N/A",
+        1: "person",
+        2: "bicycle",
+        3: "dining table",
+        90: "truck",
+    }
+
+    assert COCOWrapperTransformers._get_categories_map(wrapper) == {
+        1: 11,
+        2: 1,
+        3: 12,
+    }

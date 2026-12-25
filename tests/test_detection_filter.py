@@ -50,3 +50,24 @@ def test_filter_detections_empty_target_list():
     categories_map = {1: 1, 2: 2}
     filtered = filter_detections(detections, categories_map)
     assert len(filtered[0]["scores"]) == 0
+    assert filtered[0]["boxes"].shape == (0, 4)
+
+
+def test_filter_detections_preserves_alignment_and_empty_box_shape():
+    detections = [
+        {
+            "boxes": tensor([[0.0, 1.0, 2.0, 3.0], [4.0, 5.0, 6.0, 7.0]]),
+            "labels": tensor([1, 2]),
+            "scores": tensor([0.9, 0.8]),
+        }
+    ]
+
+    filtered = filter_detections(detections, {1: 3})[0]
+    assert filtered["boxes"].shape == (1, 4)
+    assert filtered["labels"].tolist() == [3]
+    assert filtered["scores"].tolist() == [0.9]
+
+    empty = filter_detections(detections, {})[0]
+    assert empty["boxes"].shape == (0, 4)
+    assert empty["labels"].shape == (0,)
+    assert empty["scores"].shape == (0,)

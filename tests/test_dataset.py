@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from exdark.data.datasets import ExDarkDataset
@@ -50,3 +51,17 @@ def test_get_bbox_boundary_case(sample_dataset):
     assert bbox[1] == 0
     assert bbox[2] == sample_dataset.width
     assert bbox[3] == sample_dataset.height
+
+
+def test_empty_annotation_produces_well_formed_target(sample_dataset, tmp_path):
+    annotation_path = tmp_path / "empty.txt"
+    annotation_path.write_text("")
+
+    target = sample_dataset._get_target(
+        np.zeros((100, 200, 3), dtype=np.float32), str(annotation_path), 0
+    )
+
+    assert target["boxes"].shape == (0, 4)
+    assert target["labels"].shape == (0,)
+    assert target["area"].shape == (0,)
+    assert target["iscrowd"].shape == (0,)
